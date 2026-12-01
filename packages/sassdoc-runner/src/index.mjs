@@ -52,6 +52,8 @@ const SAFE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
  * @lang zh-CN 运行 Sass 文档构建并写入请求的输出目录。Dart Sass 生成 CSS。坐标侧载须在请求中启用且通过同轮证据检查。
  * @lang en Runs the Sass documentation build and writes to the requested output directory. Dart Sass generates CSS. A coordinate sidecar requires the request to enable it and the same-build evidence checks to pass.
  * @param {object} request <lang><zh-CN>含绝对工作区和输出目录的请求。SCSS 与缩进 Sass 按声明的种类运行。</zh-CN><en>Request with absolute workspace and output directories. SCSS and indented Sass use their declared input kinds.</en></lang>
+ * @param {object} [request.options] <lang><zh-CN>可选地图、隐私、编译及输出身份控制。</zh-CN><en>Optional mapping, privacy, compilation and output identity controls.</en></lang>
+ * @param {string} [request.options.cssDocContractVersion] <lang><zh-CN>显式 1.0.0 选择正式 CSSDoc 工件，要求启用两张地图。</zh-CN><en>Explicit 1.0.0 selects the formal CSSDoc artifact and requires both maps.</en></lang>
  * @param {object} [context] <lang><zh-CN>可选的进度回调和中止信号。中止在输入之间检查。</zh-CN><en>Optional progress callback and abort signal. Cancellation is checked between inputs.</en></lang>
  * @returns {Promise<object>} <lang><zh-CN>包含完成、部分完成或失败状态，以及本轮工件和诊断的生成结果。</zh-CN><en>Result with success, partial or failed status and this build’s artifacts and diagnostics.</en></lang>
  * @throws {Error} <lang><zh-CN>请求校验或输出准备失败时拒绝。单个输入的处理失败写入结果诊断。</zh-CN><en>Rejects on request validation or output setup failure. Per-input failures are recorded as result diagnostics.</en></lang>
@@ -142,6 +144,10 @@ export async function loadSassDocConfig(configPath, options = {}) {
     throw new TypeError(`$schema must be ${SASSDOC_CONFIG_SCHEMA_ID}.`);
   }
 
+  // <lang><zh-CN>旧配置的闭合键集合保持原语义。调用方可用运行请求或命令参数选择正式工件。</zh-CN><en>Keep the historical config's closed key set. The runtime request or CLI flag selects the formal artifact.</en></lang>
+  if (config.options?.cssDocContractVersion !== undefined) {
+    throw new TypeError("cssDocContractVersion is available only in runner requests or CLI flags.");
+  }
   const configDirectory = path.dirname(absoluteConfigPath);
   const workspaceDirectory = normalizeConfigDirectory(config.workspaceRoot ?? ".", "workspaceRoot");
   const outputDirectory = normalizeConfigDirectory(config.outputDirectory ?? "dist/sassdoc", "outputDirectory");
@@ -212,7 +218,10 @@ async function processInput(input, request, index) {
   });
   const cssExtraction = sassDocToCssDocExtraction(sassExtraction, {
     generatedCssPath: cssPath,
-    sourcesContentPolicy: request.options.sourcesContentPolicy
+    sourcesContentPolicy: request.options.sourcesContentPolicy,
+    // <lang><zh-CN>规范化已保证正式路线输出两张地图，引用与同轮生成的相对路径一致。</zh-CN><en>Normalization requires both maps in formal mode, and this reference uses the same build's relative path.</en></lang>
+    cssDocContractVersion: request.options.cssDocContractVersion,
+    docSourceMapPath
   });
   // <lang><zh-CN>先得到实际写入的地图身份，再创建文档引用；关闭地图输出时不声明不存在的文件。</zh-CN><en>Create the actual map identity before the document reference; do not advertise a nonexistent file when map output is disabled.</en></lang>
   const docSourceMap = request.options.emitDocSourceMap ? createSassToCssDocumentationSourceMap({
@@ -311,8 +320,9 @@ async function processInput(input, request, index) {
     },
     {
       ...artifact(`${artifactIdBase}-cssdoc`, "cssdoc-extraction", cssExtractionPath, "json", "application/json", request.profileIds),
-      contract: "cssdoc-extraction",
-      contractVersion: "0.1.0-draft"
+      // <lang><zh-CN>生产清单使用刚生成的身份，避免和文件、文档地图各自写死不同版本。</zh-CN><en>Use the emitted identity to keep the result, file and documentation map paired.</en></lang>
+      contract: cssExtraction.contract,
+      contractVersion: cssExtraction.contractVersion
     },
     artifact(`${artifactIdBase}-hia-document`, "hia-document", hiaDocumentPath, "json", "application/json", request.profileIds)
   ];
@@ -442,7 +452,17 @@ function normalizeRequest(value) {
 
   const runnerOptions = value.options ?? {};
   assertRecord(runnerOptions, "options must be an object.");
-  assertKnownKeys(runnerOptions, ["emitDocSourceMap", "emitCssSourceMap", "emitCoordinateProfile", "sourcesContentPolicy", "writeResultManifest", "sassStyle"], "options");
+  assertKnownKeys(runnerOptions, ["emitDocSourceMap", "emitCssSourceMap", "emitCoordinateProfile", "sourcesContentPolicy", "writeResultManifest", "sassStyle", "cssDocContractVersion"], "options");
+  // <lang><zh-CN>正式投影在创建输出前确认版本和双图。地图开关缺省时两者都启用。</zh-CN><en>Check the formal version and both maps before creating output. Omitted map flags enable both.</en></lang>
+  const cssDocContractVersion = runnerOptions.cssDocContractVersion;
+  if (cssDocContractVersion !== undefined) {
+    if (cssDocContractVersion !== "1.0.0") {
+      throw new TypeError("cssDocContractVersion must be 1.0.0 when specified.");
+    }
+    if ([runnerOptions.emitDocSourceMap, runnerOptions.emitCssSourceMap].some((flag) => flag !== undefined && flag !== true)) {
+      throw new TypeError("cssDocContractVersion 1.0.0 requires both source maps.");
+    }
+  }
   if (runnerOptions.emitCoordinateProfile !== undefined && typeof runnerOptions.emitCoordinateProfile !== "boolean") {
     throw new TypeError("emitCoordinateProfile must be a boolean.");
   }
@@ -474,6 +494,7 @@ function normalizeRequest(value) {
       emitCoordinateProfile: runnerOptions.emitCoordinateProfile === true,
       sourcesContentPolicy,
       writeResultManifest: runnerOptions.writeResultManifest !== false,
+      ...(cssDocContractVersion === undefined ? {} : { cssDocContractVersion }),
       sassStyle
     }
   };

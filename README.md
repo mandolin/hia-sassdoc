@@ -42,6 +42,10 @@ sassdoc --config examples/standalone/sassdoc.config.json
 
 The runner writes generated CSS, ordinary source map, SassDoc extraction, CSSDoc bridge artifact, HIA document, doc-source-map manifest and `sassdoc.producer-result.json`.
 
+For a project that consumes the formal CSSDoc 1.0.0 artifact, use the
+[explicit runner option](packages/sassdoc-runner/README.md#choose-the-cssdoc-extraction-format).
+The same build produces the paired files and source references.
+
 ## Development
 
 ```sh

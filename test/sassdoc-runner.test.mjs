@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   SASSDOC_CONFIG_SCHEMA_ID,
@@ -182,6 +184,79 @@ test("opt-in coordinate profile binds actual map and source bytes to the primary
     }
   } finally {
     await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @lang zh-CN 实际构建同时核正式工件、生产结果、文档地图和侧载的身份配对。
+ * @lang en A real build verifies pairing across the formal artifact, producer result, documentation map and coordinate sidecar.
+ */
+test("opts into CSSDoc 1.0.0 through the runner and CLI", async () => {
+  // <lang><zh-CN>此目录仅存本例合成源码及三个互相隔离的输出。</zh-CN><en>This directory holds this test's synthetic source and three isolated outputs.</en></lang>
+  const root = await mkdtemp(path.join(os.tmpdir(), "hia-sassdoc-cssdoc1-"));
+  try {
+    const example = source.replace(" * @selector .button", " * @lang en Button style.\n * @lang zh-CN 按钮样式。\n * @selector .button");
+    await writeFile(path.join(root, "button.scss"), example, "utf8");
+    // <lang><zh-CN>同一请求以原格式与正式格式各建一次，正式模式额外验证真实双图字节。</zh-CN><en>Build the same request in both formats, with actual-map byte verification in the formal run.</en></lang>
+    const inputs = [{ kind: "scss", path: "button.scss", artifactBasePath: "api/button" }];
+    const legacy = await runSassDoc({ workspaceRoot: root, outputDirectory: path.join(root, "legacy"), inputs });
+    const current = await runSassDoc({
+      workspaceRoot: root,
+      outputDirectory: path.join(root, "current"),
+      inputs,
+      options: { cssDocContractVersion: "1.0.0", emitCoordinateProfile: true }
+    });
+    assert.equal(legacy.status, "success");
+    assert.equal(current.status, "success", JSON.stringify(current.diagnostics));
+    // <lang><zh-CN>读取真实落盘文件核对字段，避免仅信内存描述或测试替代物。</zh-CN><en>Read the actual written files to verify fields instead of relying on descriptors or test doubles.</en></lang>
+    const read = async (output, name) => JSON.parse(await readFile(path.join(root, output, name), "utf8"));
+    const bridge = await read("current", "api/button.cssdoc.json");
+    const map = await read("current", "api/button.docmap.json");
+    const sidecar = await read("current", "api/button.coordinate-profile.json");
+    const currentArtifact = current.artifacts.find(({ kind }) => kind === "cssdoc-extraction");
+    const legacyBridge = await read("legacy", "api/button.cssdoc.json");
+    const legacyMap = await read("legacy", "api/button.docmap.json");
+    assert.equal(bridge.contract, "hia-cssdoc-extraction");
+    assert.equal(bridge.contractVersion, "1.0.0");
+    assert.equal(bridge.profile.version, bridge.contractVersion);
+    assert.equal(bridge.sourceMap.href, "api/button.docmap.json");
+    assert.deepEqual(bridge.symbols.map(({ i18n }) => i18n), legacyBridge.symbols.map(({ i18n }) => i18n));
+    assert.deepEqual(map.artifacts[0].contractRefs, [{
+      contract: bridge.contract, contractVersion: bridge.contractVersion, path: currentArtifact.path
+    }]);
+    assert.equal(currentArtifact.contract, bridge.contract);
+    assert.equal(currentArtifact.contractVersion, bridge.contractVersion);
+    assert.deepEqual(legacyMap.artifacts[0].contractRefs, [{ contract: "cssdoc-extraction", path: "api/button.cssdoc.json" }]);
+    assert.equal(sidecar.documentationMap.digest.value,
+      createHash("sha256").update(await readFile(path.join(root, "current", "api/button.docmap.json"))).digest("base64"));
+
+    // <lang><zh-CN>旧配置可由命令参数显式选正式输出，配置身份本身保持精确。</zh-CN><en>A CLI flag opts into formal output while the configuration retains its exact identity.</en></lang>
+    const configPath = path.join(root, "sassdoc.json");
+    const legacyConfig = { schemaVersion: SASSDOC_CONFIG_SCHEMA_VERSION, workspaceRoot: ".", outputDirectory: "cli", inputs };
+    await writeFile(configPath, JSON.stringify(legacyConfig), "utf8");
+    const cli = fileURLToPath(new URL("../packages/sassdoc-runner/src/cli.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [cli, "--config", configPath, "--cssdoc-contract-version", "1.0.0"], { encoding: "utf8", cwd: root });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal((await read("cli", "api/button.cssdoc.json")).contractVersion, "1.0.0");
+
+    // <lang><zh-CN>正式投影拒绝未知版本和缺图，旧配置拒绝新增键，失败前无输出目录。</zh-CN><en>The formal projection rejects unknown versions and missing maps. The historical config rejects the new key. Rejection precedes output creation.</en></lang>
+    const refused = path.join(root, "refused");
+    for (const options of [
+      { cssDocContractVersion: "2.0.0" },
+      { cssDocContractVersion: "1.0.0", emitDocSourceMap: false },
+      { cssDocContractVersion: "1.0.0", emitCssSourceMap: false }
+    ]) {
+      await assert.rejects(runSassDoc({ workspaceRoot: root, outputDirectory: refused, inputs, options }), /cssDocContractVersion/);
+    }
+    await assert.rejects(realpath(refused), { code: "ENOENT" });
+    await writeFile(configPath, JSON.stringify({ ...legacyConfig, options: { cssDocContractVersion: "1.0.0" } }), "utf8");
+    await assert.rejects(loadSassDocConfig(configPath), /cssDocContractVersion/);
+  } finally {
+    // <lang><zh-CN>只删除本例在系统临时根下创建的专用目录。</zh-CN><en>Remove only this test's own directory under the real temporary root.</en></lang>
+    const resolved = await realpath(root);
+    assert.equal(path.dirname(resolved), await realpath(os.tmpdir()));
+    assert.ok(path.basename(resolved).startsWith("hia-sassdoc-cssdoc1-"));
+    await rm(resolved, { recursive: true });
   }
 });
 

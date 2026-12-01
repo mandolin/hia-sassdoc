@@ -13,6 +13,7 @@ import {
 const { values, positionals } = parseArgs({
   options: {
     config: { type: "string", short: "c" },
+    "cssdoc-contract-version": { type: "string" },
     help: { type: "boolean", short: "h" },
     kind: { type: "string", short: "k" },
     "no-css-source-map": { type: "boolean" },
@@ -28,7 +29,7 @@ const { values, positionals } = parseArgs({
 });
 
 if (values.help) {
-  process.stdout.write(`SassDoc ${SASSDOC_RUNNER_VERSION}\n\nUsage:\n  sassdoc --config sassdoc.config.json\n  sassdoc [options] <input...>\n\nOptions:\n  -c, --config <path>\n  -k, --kind <scss|sass>\n  -o, --out-dir <path>\n      --workspace-root <path>\n      --sources-content-policy <none|reference|embed>\n      --sass-style <expanded|compressed>\n      --no-css-source-map\n      --no-doc-source-map\n  -v, --version\n`);
+  process.stdout.write(`SassDoc ${SASSDOC_RUNNER_VERSION}\n\nUsage:\n  sassdoc --config sassdoc.config.json\n  sassdoc [options] <input...>\n\nOptions:\n  -c, --config <path>\n  -k, --kind <scss|sass>\n  -o, --out-dir <path>\n      --workspace-root <path>\n      --sources-content-policy <none|reference|embed>\n      --cssdoc-contract-version <1.0.0>\n      --sass-style <expanded|compressed>\n      --no-css-source-map\n      --no-doc-source-map\n  -v, --version\n`);
   process.exit(0);
 }
 
@@ -47,6 +48,10 @@ try {
   }
   if (values["sources-content-policy"]) {
     request.options.sourcesContentPolicy = values["sources-content-policy"];
+  }
+  // <lang><zh-CN>显式运行选项适用于配置和直接模式，运行器负责版本及双图校验。</zh-CN><en>The explicit runtime flag applies in config and direct modes. The runner validates its version and both maps.</en></lang>
+  if (values["cssdoc-contract-version"] !== undefined) {
+    request.options.cssDocContractVersion = values["cssdoc-contract-version"];
   }
   if (values["sass-style"]) {
     request.options.sassStyle = values["sass-style"];

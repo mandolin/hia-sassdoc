@@ -5,7 +5,7 @@
  * 生成 Sass -> CSS -> HIA 的 documentation source map manifest。
  * Creates a documentation source map manifest for Sass -> CSS -> HIA linkage.
  *
- * @param {object} options Source, artifact and extraction references.
+ * @param {object} options <lang><zh-CN>来源、生成工件及实际 CSS 提取引用。正式投影传同轮提取件。</zh-CN><en>Source, generated artifact and emitted CSS extraction references. Formal projections supply the same-build extraction.</en></lang>
  * @returns {object} doc-source-map manifest.
  */
 export function createSassToCssDocumentationSourceMap(options = {}) {
@@ -13,6 +13,11 @@ export function createSassToCssDocumentationSourceMap(options = {}) {
   const cssPath = normalizePath(options.cssPath ?? "dist/style.css");
   const cssSourceMapPath = normalizePath(options.cssSourceMapPath ?? `${cssPath}.map`);
   const cssDocPath = normalizePath(options.cssDocPath ?? "dist/style.cssdoc.json");
+  // <lang><zh-CN>正式 CSS 引用配对确切身份，独立历史引用仍按原形式登记。</zh-CN><en>Pair a formal CSS reference with its exact identity and preserve the historical reference shape.</en></lang>
+  const cssExtraction = options.cssDocExtraction;
+  const cssContractRef = cssExtraction?.contract === "hia-cssdoc-extraction" && cssExtraction.contractVersion === "1.0.0"
+    ? { contract: cssExtraction.contract, contractVersion: cssExtraction.contractVersion, path: cssDocPath }
+    : { contract: "cssdoc-extraction", path: cssDocPath };
   const hiaDocumentPath = normalizePath(options.hiaDocumentPath ?? "dist/style.hia.json");
   const sourcesContentPolicy = options.sourcesContentPolicy ?? "none";
   const entries = [];
@@ -68,12 +73,7 @@ export function createSassToCssDocumentationSourceMap(options = {}) {
         path: cssPath,
         language: "css",
         role: "generated",
-        contractRefs: [
-          {
-            contract: "cssdoc-extraction",
-            path: cssDocPath
-          }
-        ]
+        contractRefs: [cssContractRef]
       },
       {
         id: "artifact:hia:primary",
