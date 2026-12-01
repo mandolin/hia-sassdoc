@@ -14,6 +14,7 @@ import {
 } from "../packages/sassdoc-runner/src/index.mjs";
 import { extractSassDoc } from "../packages/sass-doc-extractor/src/index.mjs";
 import { sassExtractionToHiaDocument } from "../packages/sass-doc-adapter/src/index.mjs";
+import { sassDocToCssDocExtraction } from "../packages/sass-cssdoc-bridge/src/index.mjs";
 import { sassdocProducer } from "../packages/sassdoc-producer/src/index.mjs";
 
 const source = `/**
@@ -29,7 +30,10 @@ $button-color: #0f766e;
 }
 `;
 
-test("SassDoc maps @lang and inline <lang> into HIA i18n fields", () => {
+/** @lang zh-CN 同一 Sass 注释的两种语言应到达直接文档和历史 CSS 工件。
+ * @lang en Both locales of the same Sass annotation must reach the direct document and historical CSS artifact.
+ */
+test("SassDoc retains @lang and inline <lang> in the HIA and CSS projections", () => {
   const extraction = extractSassDoc(`/**
  * Button style for <lang><zh-CN>主要动作</zh-CN><en>primary actions</en></lang>.
  * @component Button
@@ -44,12 +48,30 @@ test("SassDoc maps @lang and inline <lang> into HIA i18n fields", () => {
   assert.ok(document.locales.includes("zh-CN"));
   assert.equal(component.i18n.fields.description.localizedText["zh-CN"], "按钮样式。");
   assert.equal(component.i18n.fields.description.localizedText.en, "Button style for primary actions.");
+
+  // <lang><zh-CN>现有 CSS 桥接保留原字段优先级、来源和独立契约身份。</zh-CN><en>The CSS bridge retains resolved field priority, the source and the independent contract identity.</en></lang>
+  const css = sassDocToCssDocExtraction(extraction);
+  assert.equal(css.contract, "cssdoc-extraction");
+  assert.equal(css.contractVersion, "0.1.0-draft");
+  assert.equal(css.defaultLocale, extraction.defaultLocale);
+  assert.deepEqual(css.locales, extraction.locales);
+  assert.deepEqual(css.symbols[0].i18n, component.i18n);
+  assert.deepEqual(css.symbols[0].source, extraction.symbols[0].source);
+
+  // <lang><zh-CN>缺少语言元数据的旧输入继续使用原投影形态。</zh-CN><en>Older inputs without locale metadata still use their original projection shape.</en></lang>
+  const historical = { ...extraction, defaultLocale: undefined, locales: undefined,
+    symbols: extraction.symbols.map(({ i18n, ...symbol }) => symbol) };
+  const historicalCss = sassDocToCssDocExtraction(historical);
+  assert.equal(Object.hasOwn(historicalCss, "locales"), false);
+  assert.ok(historicalCss.symbols.every((symbol) => !Object.hasOwn(symbol, "i18n")));
 });
 
 test("runSassDoc emits producer result artifacts", async () => {
   const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "hia-sassdoc-"));
   try {
-    await writeFile(path.join(workspaceRoot, "button.scss"), source, "utf8");
+    // <lang><zh-CN>给实际编译样本补一组明确语言块，测试桥接是否保留源字段。</zh-CN><en>Give the real compiler sample explicit locale blocks to test that the bridge retains source fields.</en></lang>
+    const localizedSource = source.replace(" * @selector .button", " * @lang en Button style.\n * @lang zh-CN 按钮样式。\n * @selector .button");
+    await writeFile(path.join(workspaceRoot, "button.scss"), localizedSource, "utf8");
     const result = await runSassDoc({
       workspaceRoot,
       outputDirectory: path.join(workspaceRoot, "dist"),
@@ -66,7 +88,12 @@ test("runSassDoc emits producer result artifacts", async () => {
     assert.equal(result.artifacts.find((artifact) => artifact.kind === "doc-source-map").contractVersion, "1.1.0");
 
     const hia = JSON.parse(await readFile(path.join(workspaceRoot, "dist", "button.hia.json"), "utf8"));
-    assert.ok(hia.symbols.some((symbol) => symbol.id === "component:Button"));
+    const css = JSON.parse(await readFile(path.join(workspaceRoot, "dist", "button.cssdoc.json"), "utf8"));
+    // <lang><zh-CN>实际 CSS 工件只继承存在的语言模型，令牌不借用组件说明。</zh-CN><en>The actual CSS artifact inherits only available locale models. The token does not borrow the component description.</en></lang>
+    const component = hia.symbols.find((symbol) => symbol.id === "component:Button");
+    assert.ok(component?.i18n);
+    assert.deepEqual(css.symbols.find((symbol) => symbol.id === component.id)?.i18n, component.i18n);
+    assert.equal(Object.hasOwn(css.symbols.find((symbol) => symbol.kind === "design-token"), "i18n"), false);
     assert.equal(hia.metadata.docSourceMaps[0].contractVersion, "1.1.0");
     const docmap = JSON.parse(await readFile(path.join(workspaceRoot, "dist", "button.docmap.json"), "utf8"));
     assert.equal(docmap.contractVersion, "1.1.0");
