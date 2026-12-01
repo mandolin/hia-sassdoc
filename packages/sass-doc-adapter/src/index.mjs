@@ -1,10 +1,9 @@
 /**
- * 将 SassDoc extraction 转换为 HIA core document。
- * Converts a SassDoc extraction artifact into a HIA core document.
- *
- * @param {object} extraction SassDoc extraction artifact.
- * @param {{ id?: string, title?: string, docSourceMapPath?: string, docSourceMapContractVersion?: string }} [options] 映射身份由调用方显式传入，旧调用保留旧配对；The caller supplies the map identity explicitly, and older calls retain their old pairing.
- * @returns {object} HIA core document.
+ * @lang zh-CN 将 Sass 提取转换为 HIA core 0.2.0 文档，并在提供显式地图路径时登记地图。
+ * @lang en Converts Sass extraction into an HIA core 0.2.0 document and registers a map when given an explicit map path.
+ * @param {object} extraction <lang><zh-CN>含 Sass 来源、符号和语言数据的提取工件。</zh-CN><en>Extraction artifact with Sass source, symbols and locale data.</en></lang>
+ * @param {object} [options] <lang><zh-CN>可覆写身份、标题和语言。提供地图路径时，可一起传入实际地图的契约版本。</zh-CN><en>Optional identity, title and locale overrides. Supply the actual map contract version with the map path.</en></lang>
+ * @returns {object} <lang><zh-CN>带 Sass 符号和来源元数据的 HIA 文档。未提供地图版本时沿用历史配对。</zh-CN><en>HIA document with Sass symbols and source metadata. Omitting the map version preserves the historical pairing.</en></lang>
  */
 export function sassExtractionToHiaDocument(extraction, options = {}) {
   const sourcePath = normalizePath(extraction.source?.path ?? "source.scss");

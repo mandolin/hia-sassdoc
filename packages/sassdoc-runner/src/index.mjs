@@ -22,7 +22,15 @@ export {
 import { SASSDOC_CONFIG_SCHEMA_ID, SASSDOC_CONFIG_SCHEMA_VERSION } from "./schema.mjs";
 import { COORDINATE_PROFILE_CONTRACT_VERSION, createSassCoordinateProfile, decodeCoordinateSource } from "./coordinate-profile.mjs";
 
+/**
+ * @lang zh-CN 写入 Sass 文档生产结果的运行器版本。
+ * @lang en Runner version recorded in Sass documentation producer results.
+ */
 export const SASSDOC_RUNNER_VERSION = "0.0.0";
+/**
+ * @lang zh-CN 独立运行器接受的 SCSS 与缩进 Sass 种类。
+ * @lang en SCSS and indented Sass input kinds accepted by the standalone runner.
+ */
 export const SASSDOC_INPUT_KINDS = Object.freeze(["scss", "sass"]);
 /** @lang zh-CN 生产结果可声明的产物类别；坐标侧载仅在显式 opt-in 后真正写入。 @lang en Artifact kinds the producer may declare; the coordinate sidecar is emitted only after explicit opt-in. */
 export const SASSDOC_OUTPUT_KINDS = Object.freeze([
@@ -41,12 +49,12 @@ const PRODUCER_ID = "sassdoc";
 const SAFE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
 /**
- * 执行一次 SassDoc 项目构建，并返回标准 documentation producer result。
- * Runs a single SassDoc project build and returns the standard documentation producer result.
- *
- * @param {object} request SassDoc runner request with absolute workspace/output directories.
- * @param {{ signal?: AbortSignal, reportProgress?: Function }} [context] Optional producer runtime context.
- * @returns {Promise<object>} Documentation producer result.
+ * @lang zh-CN 运行 Sass 文档构建并写入请求的输出目录。Dart Sass 生成 CSS。坐标侧载须在请求中启用且通过同轮证据检查。
+ * @lang en Runs the Sass documentation build and writes to the requested output directory. Dart Sass generates CSS. A coordinate sidecar requires the request to enable it and the same-build evidence checks to pass.
+ * @param {object} request <lang><zh-CN>含绝对工作区和输出目录的请求。SCSS 与缩进 Sass 按声明的种类运行。</zh-CN><en>Request with absolute workspace and output directories. SCSS and indented Sass use their declared input kinds.</en></lang>
+ * @param {object} [context] <lang><zh-CN>可选的进度回调和中止信号。中止在输入之间检查。</zh-CN><en>Optional progress callback and abort signal. Cancellation is checked between inputs.</en></lang>
+ * @returns {Promise<object>} <lang><zh-CN>包含完成、部分完成或失败状态，以及本轮工件和诊断的生成结果。</zh-CN><en>Result with success, partial or failed status and this build’s artifacts and diagnostics.</en></lang>
+ * @throws {Error} <lang><zh-CN>请求校验或输出准备失败时拒绝。单个输入的处理失败写入结果诊断。</zh-CN><en>Rejects on request validation or output setup failure. Per-input failures are recorded as result diagnostics.</en></lang>
  */
 export async function runSassDoc(request, context = {}) {
   const normalized = normalizeRequest(request);
@@ -115,12 +123,12 @@ export async function runSassDoc(request, context = {}) {
 }
 
 /**
- * 读取 versioned SassDoc JSON config 并转成 runner request。
- * Loads a versioned SassDoc JSON config and converts it into a runner request.
- *
- * @param {string} configPath Config path relative to cwd or absolute.
- * @param {{ cwd?: string }} [options]
- * @returns {Promise<object>} Normalized runner request.
+ * @lang zh-CN 读取版本化 Sass JSON 配置并规范化运行请求。目录相对配置文件和工作区分别解析。
+ * @lang en Loads versioned Sass JSON and normalizes the runner request. Workspace and output paths resolve relative to the config and workspace respectively.
+ * @param {string} configPath <lang><zh-CN>JSON 文件的绝对路径或相对调用目录的路径。</zh-CN><en>JSON file path, absolute or relative to the invocation directory.</en></lang>
+ * @param {object} [options] <lang><zh-CN>可通过 cwd 覆写解析相对配置路径时使用的调用目录。</zh-CN><en>Use cwd to override the invocation directory for a relative config path.</en></lang>
+ * @returns {Promise<object>} <lang><zh-CN>规范化请求，默认输出目录为 dist/sassdoc。</zh-CN><en>Normalized request with dist/sassdoc as the default output directory.</en></lang>
+ * @throws {Error} <lang><zh-CN>文件读取、JSON 解析、版本或配置校验失败时拒绝。</zh-CN><en>Rejects on file read, JSON parsing, version or configuration validation failure.</en></lang>
  */
 export async function loadSassDocConfig(configPath, options = {}) {
   const absoluteConfigPath = path.resolve(options.cwd ?? process.cwd(), configPath);
@@ -148,6 +156,12 @@ export async function loadSassDocConfig(configPath, options = {}) {
   });
 }
 
+/**
+ * @lang zh-CN 按路径后缀选择 Sass 语法。判断不区分大小写。
+ * @lang en Selects Sass syntax by path suffix using a case-insensitive comparison.
+ * @param {string} inputPath <lang><zh-CN>用于判定语法的输入路径。</zh-CN><en>Input path used to select syntax.</en></lang>
+ * @returns {string} <lang><zh-CN>.sass 返回 sass，其余输入返回 scss。</zh-CN><en>Returns sass for .sass, and scss for other inputs.</en></lang>
+ */
 export function inferSassDocInputKind(inputPath) {
   return String(inputPath).replaceAll("\\", "/").toLowerCase().endsWith(".sass") ? "sass" : "scss";
 }

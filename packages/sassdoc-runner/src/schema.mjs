@@ -1,4 +1,12 @@
+/**
+ * @lang zh-CN Sass JSON 配置要求的精确版本。
+ * @lang en Exact version required by the Sass JSON configuration.
+ */
 export const SASSDOC_CONFIG_SCHEMA_VERSION = "0.1.0-draft";
+/**
+ * @lang zh-CN Sass 配置 schema 标识，配置声明 $schema 时必须匹配。
+ * @lang en Identifier of the Sass configuration schema. An explicit $schema must match it.
+ */
 export const SASSDOC_CONFIG_SCHEMA_ID = "https://mandolin.github.io/HIA-Documentation/schemas/sassdoc-config-0.1.0-draft.schema.json";
 
 const relativePath = {

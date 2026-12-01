@@ -8,12 +8,11 @@ import { pathToFileURL } from "node:url";
 export const COORDINATE_PROFILE_CONTRACT_VERSION = "1.0.0";
 
 /**
- * 将严格 UTF-8 输入解码为编译器与文档提取器共用的原始逻辑文本。
- * Decodes strict UTF-8 into the unmodified logical text shared by Sass and the documentation extractor.
- *
- * @param {Uint8Array} sourceBytes 已授权的主输入原始字节 / Authorized primary source bytes.
- * @returns {string} 保留已有 BOM 与 CRLF 的逻辑文本 / Logical text preserving an existing BOM and CRLF.
- * @throws {TypeError} 输入过大或 UTF-8 无效 / Oversized input or malformed UTF-8.
+ * @lang zh-CN 按严格 UTF-8 将主输入转换为编译器及提取器共用的文本。保留 BOM 和 CRLF。
+ * @lang en Decodes primary input as strict UTF-8 for both the compiler and extractor. Preserves BOM and CRLF.
+ * @param {Uint8Array} sourceBytes <lang><zh-CN>获准读取的实际来源字节。上限 16 MiB。</zh-CN><en>Actual authorized source bytes, limited to 16 MiB.</en></lang>
+ * @returns {string} <lang><zh-CN>保持原换行与 BOM 的逻辑文本。</zh-CN><en>Logical text preserving original line endings and BOM.</en></lang>
+ * @throws {TypeError} <lang><zh-CN>参数类型错误、超限或 UTF-8 无效。</zh-CN><en>Wrong input type, size limit exceeded or invalid UTF-8.</en></lang>
  */
 export function decodeCoordinateSource(sourceBytes) {
   // <lang><zh-CN>侧载读取器每份来源最多接收 16 MiB；生产器不能生成随后必被拒绝的证据。</zh-CN><en>The strict reader admits at most 16 MiB per source; do not produce evidence it must reject.</en></lang>
@@ -25,12 +24,11 @@ export function decodeCoordinateSource(sourceBytes) {
 }
 
 /**
- * 从同轮实际写入的双图及主来源快照构造 Sass 的独立逐槽位证据侧载。
- * Constructs Sass's independent per-slot sidecar from both actual written maps and the primary source snapshot.
- *
- * @param {object} input 同轮编译的原始槽位、地图对象与实际字节 / Raw slots, map objects, and actual bytes from one compilation.
- * @returns {object} 不含源码正文或来源路径的稳定侧载 / Stable sidecar without source body or source path.
- * @throws {TypeError} 工件过大、字节变化或主槽位重复 / Oversized or changed artifacts, or duplicate primary slots.
+ * @lang zh-CN 将同轮 Sass 双图的实际字节与主来源快照绑定，构造 1.0.0 普通坐标侧载。导入来源不获额外证明。
+ * @lang en Builds the 1.0.0 ordinary-coordinate sidecar by binding the actual bytes of both Sass maps to the primary-source snapshot. Imports receive no additional evidence.
+ * @param {object} input <lang><zh-CN>同次编译的源码快照、原始来源槽、实际双图及身份资料。</zh-CN><en>Source snapshot, raw source slots, actual maps and identity data from one compilation.</en></lang>
+ * @returns {object} <lang><zh-CN>无源码正文的稳定侧载，只声明可证主来源槽。</zh-CN><en>Stable body-free sidecar declaring only the provable primary source slot.</en></lang>
+ * @throws {TypeError} <lang><zh-CN>字节、来源槽、地图身份、隐私策略或上限证据不符合要求。</zh-CN><en>Byte evidence, source slots, map identities, privacy policy or limits fail the checks.</en></lang>
  */
 export function createSassCoordinateProfile(input) {
   // <lang><zh-CN>这些输入属于同一次主来源编译；实际 map 字节由私有 staging 或最终输出路径读取。</zh-CN><en>These inputs come from one primary-source compilation; actual map bytes are read from private staging or final output paths.</en></lang>
